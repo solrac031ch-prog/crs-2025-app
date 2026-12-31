@@ -1,6 +1,8 @@
 const { test, expect } = require('@playwright/test');
 
 test('Paper del mes organiza el histórico por año y mes', async ({ page }) => {
+  // El contenido real publicado no debe reemplazar el de prueba.
+  await page.route('https://mjrcymctfnnyabvmfgda.supabase.co/**', (route) => route.abort());
   await page.goto('/index.html#/paper', { waitUntil: 'domcontentloaded' });
   await expect(page.locator('#managementContent .gf-shell')).toBeVisible();
   await expect(page.locator('head link[data-crs-route-style="paper-mensual"]')).toHaveCount(1);
