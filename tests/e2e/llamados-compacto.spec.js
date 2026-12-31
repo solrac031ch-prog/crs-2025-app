@@ -1,4 +1,7 @@
 const { test, expect } = require('@playwright/test');
+const { stubLlamados } = require('./support/llamados-stub');
+
+test.beforeEach(async ({ page }) => { await stubLlamados(page); });
 
 test('Llamados y UHD usa una interfaz compacta sin avisos ni botones repetidos', async ({ page }) => {
   await page.goto('/index.html#/llamados', { waitUntil: 'domcontentloaded' });

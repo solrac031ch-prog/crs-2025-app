@@ -47,6 +47,12 @@
     container.replaceChildren(wrapper);
   }
 
+  // El respaldo local es de un mes fijo: el enlace debe decir cuál.
+  function backupLabel() {
+    const month = window.CRS_APP_OPERATIONAL?.onCallSchedule?.label;
+    return month ? `Documento de respaldo (${month})` : "Documento de respaldo";
+  }
+
   function compactPage() {
     if (currentRoute() !== ROUTE) return;
     const page = document.querySelector("#callsPage");
@@ -56,7 +62,7 @@
     const title = page.querySelector("#callsTitle");
     if (title && title.textContent !== "Llamados y UHD") title.textContent = "Llamados y UHD";
 
-    compactDocumentAction("#callsDocumentAction", "especialistas", "Documento de respaldo");
+    compactDocumentAction("#callsDocumentAction", "especialistas", backupLabel());
     compactDocumentAction("#uhdDocumentAction", "uhd", "Abrir disponibilidad UHD");
   }
 

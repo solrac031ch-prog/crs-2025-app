@@ -72,7 +72,7 @@
 
   function ensurePatientManagement() {
     if (window.CRS_PATIENT_CASES) return Promise.resolve();
-    return loadScript("gestion-pacientes-runtime", "./gestion-pacientes-runtime.js", 3);
+    return loadScript("gestion-pacientes-runtime", "./gestion-pacientes-runtime.js", 4);
   }
 
   function disableEmbeddedPriorityManagement() {
@@ -114,7 +114,7 @@
       ["#/gestion", "#/gestion/pacientes"].includes(current) ? ensurePatientManagement() : Promise.resolve()
     ]);
     await Promise.all([
-      loadScript("gestion-perfiles", "./gestion-perfiles.js", 5),
+      loadScript("gestion-perfiles", "./gestion-perfiles.js", 6),
       loadScript("gestion-uhd", "./gestion-uhd-citados.js", 6)
     ]);
     await loadScript("gestion-panel-final", "./gestion-panel-final.js", 15);
@@ -183,12 +183,12 @@
 
   async function ensureCalls() {
     await Promise.all([
-      loadStyle("llamados-compacto", "./llamados-compacto.css", 3),
+      loadStyle("llamados-compacto", "./llamados-compacto.css", 4),
       ensureSupabase()
     ]);
-    await loadScript("llamados-compacto", "./llamados-compacto.js", 4);
-    await loadScript("llamados-estructurados", "./llamados-estructurados.js", 5);
-    await loadScript("llamados-vigente", "./llamados-vigente.js", 6);
+    await loadScript("llamados-compacto", "./llamados-compacto.js", 5);
+    await loadScript("llamados-estructurados", "./llamados-estructurados.js", 6);
+    await loadScript("llamados-vigente", "./llamados-vigente.js", 7);
   }
 
   async function ensureForRoute(value = route()) {
