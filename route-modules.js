@@ -66,13 +66,14 @@
   }
 
   async function ensureSupabase() {
+    await loadScript("safe-url", "./safe-url.js", 1);
     await loadScript("supabase-config", "./supabase-config.js", 20);
-    await loadScript("supabase-backend", "./supabase-backend.js", 8);
+    await loadScript("supabase-backend", "./supabase-backend.js", 9);
   }
 
   function ensurePatientManagement() {
     if (window.CRS_PATIENT_CASES) return Promise.resolve();
-    return loadScript("gestion-pacientes-runtime", "./gestion-pacientes-runtime.js", 4);
+    return loadScript("gestion-pacientes-runtime", "./gestion-pacientes-runtime.js", 5);
   }
 
   function disableEmbeddedPriorityManagement() {
@@ -117,7 +118,7 @@
       loadScript("gestion-perfiles", "./gestion-perfiles.js", 6),
       loadScript("gestion-uhd", "./gestion-uhd-citados.js", 6)
     ]);
-    await loadScript("gestion-panel-final", "./gestion-panel-final.js", 15);
+    await loadScript("gestion-panel-final", "./gestion-panel-final.js", 16);
   }
 
   async function ensureJefatura() {
@@ -133,7 +134,7 @@
       }),
       loadScript("supabase-admin-users", "./supabase-admin-users.js", 10),
       loadScript("jefatura-centro", "./jefatura-centro-gestion.js", 5),
-      loadScript("documentos-institucionales", "./documentos-institucionales.js", 3)
+      loadScript("documentos-institucionales", "./documentos-institucionales.js", 4)
     ]);
   }
 
@@ -147,7 +148,7 @@
       paperRoute ? loadStyle("paper-mensual", "./paper-mensual.css", 2) : Promise.resolve(),
       ensureSupabase()
     ]);
-    await loadScript("gestion-panel-final", "./gestion-panel-final.js", 15);
+    await loadScript("gestion-panel-final", "./gestion-panel-final.js", 16);
     if (educationRoute) await loadScript("educacion-uniforme", "./educacion-uniforme.js", 2);
     if (paperRoute) await loadScript("paper-mensual", "./paper-mensual-ui.js", 1);
   }
@@ -160,7 +161,7 @@
 
     const enhancements = Promise.all([
       ensureSupabase(),
-      loadScript("documentos-institucionales", "./documentos-institucionales.js", 3)
+      loadScript("documentos-institucionales", "./documentos-institucionales.js", 4)
     ]).catch((error) => {
       console.warn("No se pudieron precargar todos los complementos de Formularios", error);
     });
@@ -187,8 +188,8 @@
       ensureSupabase()
     ]);
     await loadScript("llamados-compacto", "./llamados-compacto.js", 5);
-    await loadScript("llamados-estructurados", "./llamados-estructurados.js", 6);
-    await loadScript("llamados-vigente", "./llamados-vigente.js", 7);
+    await loadScript("llamados-estructurados", "./llamados-estructurados.js", 7);
+    await loadScript("llamados-vigente", "./llamados-vigente.js", 8);
   }
 
   async function ensureForRoute(value = route()) {
@@ -204,7 +205,7 @@
       if (["#/noticias", "#/educacion", "#/paper", "#/procedimientos"].includes(current)) return ensurePublicContent(current);
       if (["#/urgencia", "#/medicos", "#/equipo-urgencia"].includes(current)) {
         await loadStyle("gestion-panel-final", "./gestion-panel-final.css", 2);
-        return loadScript("gestion-panel-final", "./gestion-panel-final.js", 15);
+        return loadScript("gestion-panel-final", "./gestion-panel-final.js", 16);
       }
       if (current === "#/llamados") return ensureCalls();
       return undefined;

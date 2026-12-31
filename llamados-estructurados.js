@@ -248,7 +248,7 @@
     if (deleteError) throw deleteError;
     const payload = rows.map((row) => ({
       type: 'especialistas', title: meta.label, specialty: row.specialty, day_label: row.day_label, doctor: row.doctor,
-      phone: null, url: doc.url || '', file_path: doc.file_path || null, file_name: doc.file_name || null,
+      phone: null, url: doc.file_path ? '' : (doc.url || ''), file_path: doc.file_path || null, file_name: doc.file_name || null,
       file_type: doc.file_type || null, file_size: doc.file_size || null, status: 'published', created_by: user.id,
       created_by_email: user.email || '', schedule_date: row.schedule_date, source_document_key: 'especialistas',
       source_updated_at: doc.updated_at || new Date().toISOString()

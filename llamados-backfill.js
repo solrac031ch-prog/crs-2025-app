@@ -148,7 +148,7 @@
       day_label: row.day_label,
       doctor: row.doctor,
       phone: null,
-      url: doc.url || '',
+      url: doc.file_path ? '' : (doc.url || ''),
       file_path: doc.file_path || null,
       file_name: doc.file_name || null,
       file_type: doc.file_type || null,

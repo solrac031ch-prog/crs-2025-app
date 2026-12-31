@@ -84,16 +84,13 @@
   }
 
   function publicUrl(doc) {
-    if (!doc) return "";
-    if (clean(doc.url)) return clean(doc.url);
-    if (!doc.file_path) return "";
-    const client = supabaseApi()?.client?.();
-    const bucket = window.CRS_SUPABASE_CONFIG?.bucket || "crs-public";
-    return client?.storage?.from(bucket)?.getPublicUrl(doc.file_path)?.data?.publicUrl || "";
+    // fetchDocuments ya entrega la URL validada o firmada.
+    return window.CRS_URL_POLICY?.safe?.(doc?.url) || "";
   }
 
   function signature(doc) {
-    return [doc?.id, doc?.key, doc?.updated_at, doc?.url, doc?.file_path].filter(Boolean).join(":");
+    // La URL firmada cambia en cada lectura: file_path es la identidad estable.
+    return [doc?.id, doc?.key, doc?.updated_at, doc?.file_path || doc?.url].filter(Boolean).join(":");
   }
 
   async function fetchBaseDocuments() {

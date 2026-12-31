@@ -138,7 +138,7 @@
           email: String(profile?.email || email).trim().toLowerCase(),
           name: profile?.display_name || user.user_metadata?.display_name || email || "Equipo Urgencia",
           role: profile?.role || "",
-          active: Boolean(profile && profile.active !== false)
+          active: Boolean(profile && profile.active === true)
         };
         authCheckedAt = Date.now();
         return authState;

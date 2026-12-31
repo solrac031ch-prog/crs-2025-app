@@ -496,7 +496,9 @@
         return;
       }
 
-      const changed = source?.url !== nextSource.url;
+      // La URL firmada cambia en cada lectura; el documento, no.
+      const identity = (doc) => doc ? [doc.file_path || doc.url, doc.updated_at || ""].join("|") : "";
+      const changed = identity(source) !== identity(nextSource);
       source = nextSource;
       if (changed) pages = null;
       mountSearch();
