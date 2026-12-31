@@ -34,16 +34,21 @@
   async function chiefState() {
     if (cachedChief !== null) return cachedChief;
     if (chiefPromise) return chiefPromise;
-    chiefPromise = (async () => {
+    const pending = (async () => {
       const api = window.CRS_PATIENT_CASES;
       try {
         await api?.refreshAuth?.();
       } catch (_) {}
-      cachedChief = Boolean(api?.isChief?.());
-      chiefPromise = null;
-      return cachedChief;
+      const chief = Boolean(api?.isChief?.());
+      // Si la sesión cambió entretanto, esta respuesta no debe quedar guardada.
+      if (chiefPromise === pending) {
+        cachedChief = chief;
+        chiefPromise = null;
+      }
+      return chief;
     })();
-    return chiefPromise;
+    chiefPromise = pending;
+    return pending;
   }
 
   function modeButton(mode, label, secondary = false) {

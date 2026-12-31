@@ -23,11 +23,25 @@
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
     .trim();
-  const today = () => new Date().toISOString().slice(0, 10);
+  // Fechas en hora local del turno: toISOString() es UTC y desde las 20-21 h de
+  // Chile ya entrega el día siguiente.
+  const localDay = (date) => [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, "0"),
+    String(date.getDate()).padStart(2, "0")
+  ].join("-");
+  const today = () => localDay(new Date());
+  const dayOf = (value) => {
+    const text = String(value || "");
+    if (!/^\d{4}-\d{2}-\d{2}[T ]\d{2}:/.test(text)) return text.slice(0, 10);
+    const date = new Date(text);
+    return Number.isNaN(date.getTime()) ? text.slice(0, 10) : localDay(date);
+  };
   const uid = () => `caso-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 
   let authState = { email: "", name: "Equipo Urgencia", role: "", active: false };
   let authCheckedAt = 0;
+  let authGeneration = 0;
   let authPromise = null;
   let visibleRows = [];
   let casesFetchedAt = 0;
@@ -82,15 +96,24 @@
 
   function resetAuth() {
     authState = { email: "", name: "Equipo Urgencia", role: "", active: false };
+    authGeneration += 1;
     authCheckedAt = 0;
     authPromise = null;
+    // Sin una sesión validada no quedan datos de pacientes en memoria.
+    visibleRows = [];
+    lastFilteredRows = [];
+    casesSpreadsheetUrl = "";
+    casesFetchedAt = 0;
+    casesPromise = null;
   }
 
   async function refreshAuth(force = false) {
     if (!force && authCheckedAt && Date.now() - authCheckedAt < AUTH_TTL) return authState;
     if (authPromise) return authPromise;
 
-    authPromise = (async () => {
+    // Si la sesión cambia mientras se valida, la respuesta anterior se descarta.
+    const generation = authGeneration;
+    const pending = (async () => {
       const api = client();
       if (!api?.auth?.getUser) {
         resetAuth();
@@ -99,6 +122,7 @@
 
       try {
         const { data, error } = await api.auth.getUser();
+        if (generation !== authGeneration) return authState;
         if (error || !data?.user) {
           resetAuth();
           authCheckedAt = Date.now();
@@ -108,6 +132,7 @@
         const user = data.user;
         const email = String(user.email || "").trim().toLowerCase();
         const profile = email ? await fetchChiefProfile() : null;
+        if (generation !== authGeneration) return authState;
 
         authState = {
           email: String(profile?.email || email).trim().toLowerCase(),
@@ -118,16 +143,16 @@
         authCheckedAt = Date.now();
         return authState;
       } catch (error) {
+        if (generation !== authGeneration) return authState;
         console.warn("No se pudo sincronizar sesión de Gestión pacientes", error);
         resetAuth();
         authCheckedAt = Date.now();
         return authState;
-      } finally {
-        authPromise = null;
       }
-    })();
+    })().finally(() => { if (authPromise === pending) authPromise = null; });
 
-    return authPromise;
+    authPromise = pending;
+    return pending;
   }
 
   function activeUser() {
@@ -329,10 +354,14 @@
     }
     if (casesPromise) return casesPromise;
 
-    casesPromise = (async () => {
+    const generation = authGeneration;
+    const pending = (async () => {
       const result = await secureRequest("listPatientCases");
       if (!result.ok) {
         return { source: "unavailable", error: result.error || "No se pudo conectar con Drive.", rows: [] };
+      }
+      if (generation !== authGeneration) {
+        return { source: "unavailable", error: "La sesión de Jefatura cambió. Vuelve a cargar el seguimiento.", rows: [] };
       }
       visibleRows = (result.cases || [])
         .map(normalizeCase)
@@ -340,9 +369,10 @@
       casesSpreadsheetUrl = result.spreadsheetUrl || "";
       casesFetchedAt = Date.now();
       return { source: "drive", spreadsheetUrl: casesSpreadsheetUrl, rows: visibleRows };
-    })().finally(() => { casesPromise = null; });
+    })().finally(() => { if (casesPromise === pending) casesPromise = null; });
 
-    return casesPromise;
+    casesPromise = pending;
+    return pending;
   }
 
   async function saveFromPriorityForm(form) {
@@ -368,7 +398,7 @@
 
   function dateInRange(dateValue, mode) {
     if (!mode || mode === "todos") return true;
-    const date = new Date(`${String(dateValue || "").slice(0, 10)}T00:00:00`);
+    const date = new Date(`${dayOf(dateValue)}T00:00:00`);
     if (Number.isNaN(date.getTime())) return false;
     const now = new Date();
     const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -510,7 +540,7 @@
       ? `${presentationDate(row) ? `Presentación: ${presentationDate(row)} · ` : ""}${row.ubicacion || ""}`
       : `${row.flujo || ""}${row.telefono ? ` · ${row.telefono}` : ""}`;
     return `<tr data-patient-row="${esc(row.id)}">
-      <td><strong>${esc(row.numero_solicitud || row.id)}</strong><br><span class="patient-type-badge ${uhd ? "uhd" : "ambulatoria"}">${uhd ? "UHD" : "Ambulatoria"}</span><br><span class="patient-small">${esc(String(row.fecha_registro).slice(0, 10))}</span></td>
+      <td><strong>${esc(row.numero_solicitud || row.id)}</strong><br><span class="patient-type-badge ${uhd ? "uhd" : "ambulatoria"}">${uhd ? "UHD" : "Ambulatoria"}</span><br><span class="patient-small">${esc(dayOf(row.fecha_registro))}</span></td>
       <td><strong>${esc(row.paciente)}</strong><br>${esc(row.run)}<br><span class="patient-small">${esc(row.medico_solicitante || row.registrado_por)}</span></td>
       <td><strong>${esc(requested)}</strong><br><span class="patient-small">${esc(detail)}</span></td>
       <td><span class="patient-status ${statusClass(row.estado)}">${esc(row.estado)}</span><br><span class="patient-small">${esc(row.responsable)}</span></td>
@@ -828,7 +858,6 @@
   window.addEventListener("crs:supabase-ready", route);
   window.addEventListener("crs:auth-changed", () => {
     resetAuth();
-    casesFetchedAt = 0;
     route();
   });
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", route, { once: true });

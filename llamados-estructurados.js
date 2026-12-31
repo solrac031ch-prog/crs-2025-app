@@ -1,4 +1,8 @@
 (() => {
+  // El arranque global y route-modules.js piden este archivo. Una segunda
+  // ejecución duplicaría los listeners e indexaría dos veces cada rotativa.
+  if (window.CRS_STRUCTURED_CALLS) return;
+
   const ROUTE = '#/llamados';
   const TABLE = 'crs_call_schedules';
   const MONTHS = new Map([
@@ -34,6 +38,12 @@
   const tokens = (value) => clean(value).split(' ').filter(Boolean);
   const catalog = () => window.CRS_APP_OPERATIONAL?.onCallSchedule?.rows || [];
   const route = () => String(location.hash || '#/inicio').split('?')[0];
+  // El catálogo local trae los turnos de un único mes: solo respalda ese mes.
+  const catalogCovers = (year, month) => {
+    const schedule = window.CRS_APP_OPERATIONAL?.onCallSchedule;
+    return Number(schedule?.year) === year && Number(schedule?.month) === month;
+  };
+  const isCurrentMonth = (meta, now = new Date()) => now.getFullYear() === meta?.year && now.getMonth() + 1 === meta?.month;
 
   function daysInMonth(year, month) { return new Date(year, month, 0).getDate(); }
   function dateValue(year, month, day) { return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`; }
@@ -119,7 +129,7 @@
     }).filter(({ columns }) => columns.size >= 3).sort((a, b) => b.y - a.y);
     return headers.map((header, index) => ({ ...header, upperY: header.y, lowerY: headers[index + 1]?.y ?? -Infinity }));
   }
-  function blockForDay(page, day) { return dayBlocks(page).find((block) => block.columns.has(day)) || null; }
+  function blocksForDay(page, day) { return dayBlocks(page).filter((block) => block.columns.has(day)); }
   function rowsInBlock(page, block) {
     if (!block) return [];
     return page.rows.filter((row) => row.y < block.upperY - 1 && row.y > block.lowerY + 1).sort((a, b) => b.y - a.y);
@@ -171,13 +181,17 @@
     const seen = new Set();
     for (let day = 1; day <= daysInMonth(meta.year, meta.month); day += 1) {
       for (const page of pages || []) {
-        const block = blockForDay(page, day);
-        if (!block) continue;
-        const blockRows = rowsInBlock(page, block);
+        // Un mismo día puede encabezar más de una tabla de la página; cada
+        // especialidad se lee de la primera tabla que contiene su fila.
+        const blocks = blocksForDay(page, day).map((block) => ({ block, blockRows: rowsInBlock(page, block) }));
         for (const catalogRow of catalog()) {
-          const sourceRow = findRowForCatalog(blockRows, catalogRow);
-          if (!sourceRow) continue;
-          const doctor = cellForDay(sourceRow, block, day);
+          let doctor = '';
+          for (const { block, blockRows } of blocks) {
+            const sourceRow = findRowForCatalog(blockRows, catalogRow);
+            if (!sourceRow) continue;
+            doctor = cellForDay(sourceRow, block, day);
+            break;
+          }
           if (!doctor) continue;
           const scheduleDate = dateValue(meta.year, meta.month, day);
           const key = `${scheduleDate}|${clean(catalogRow.specialty)}`;
@@ -353,7 +367,7 @@
     });
 
     const [year, month, day] = String(selectedDate || '').split('-').map(Number);
-    if (currentMeta?.year === year && currentMeta?.month === month && Number.isInteger(day)) {
+    if (currentMeta?.year === year && currentMeta?.month === month && Number.isInteger(day) && catalogCovers(year, month)) {
       const foundSpecialties = new Set(out.map((row) => clean(row.specialty)));
       selected.forEach((catalogRow) => {
         const specialtyKey = clean(catalogRow.specialty);
@@ -391,12 +405,13 @@
     mounting = true;
     try {
       const now = new Date();
-      const defaultDate = now.getFullYear() === currentMeta.year && now.getMonth() + 1 === currentMeta.month ? localDateValue(now) : dateValue(currentMeta.year, currentMeta.month, 1);
+      const current = isCurrentMonth(currentMeta, now);
+      const defaultDate = current ? localDateValue(now) : dateValue(currentMeta.year, currentMeta.month, 1);
       panel.replaceChildren();
       const shell = document.createElement('section'); shell.className = 'on-call-search on-call-live'; shell.dataset.callsStructuredSearch = 'true'; shell.dataset.callLiveSearch = 'true';
       const source = document.createElement('div'); source.className = 'on-call-live-source'; source.dataset.callLiveSource = 'true';
       const copy = document.createElement('div'); const strong = document.createElement('strong'); strong.textContent = currentMeta.label;
-      const span = document.createElement('span'); span.textContent = 'Rotativa vigente · Jefatura'; copy.append(strong, span);
+      const span = document.createElement('span'); span.textContent = current ? 'Rotativa vigente · Jefatura' : 'Rotativa de otro mes · Jefatura'; copy.append(strong, span);
       const badge = document.createElement('span'); badge.className = 'calls-structured-badge'; badge.textContent = '✓ Base estructurada'; source.append(copy, badge);
       const controls = document.createElement('div'); controls.className = 'on-call-controls';
       const dateLabel = document.createElement('label'); dateLabel.className = 'on-call-field'; dateLabel.innerHTML = '<span>Fecha consultada</span>';
@@ -408,13 +423,19 @@
       const actions = document.createElement('div'); actions.className = 'route-actions calls-route-actions';
       const clear = document.createElement('button'); clear.type = 'button'; clear.className = 'back-link on-call-clear'; clear.dataset.callLiveClear = 'true'; clear.textContent = 'Limpiar'; clear.hidden = true; actions.append(clear);
       const note = document.createElement('p'); note.className = 'calls-structured-note'; note.textContent = 'Consulta filas confirmadas de la rotativa mensual. El Documento global queda disponible como respaldo visual.';
-      shell.append(source, controls, status, results, actions, note); panel.append(shell);
+      shell.append(source);
+      if (!current) {
+        const notice = document.createElement('p'); notice.className = 'calls-month-notice'; notice.dataset.callsMonthNotice = 'true'; notice.setAttribute('role', 'alert');
+        notice.textContent = `Hoy es ${formatDate(localDateValue(now))} y la rotativa publicada es de ${currentMeta.label}. No la uses para el turno de hoy: confirma el especialista con Jefatura.`;
+        shell.append(notice);
+      }
+      shell.append(controls, status, results, actions, note); panel.append(shell);
       panel.dataset.callsLiveSource = currentDoc?.url || '';
       const render = () => {
         results.replaceChildren(); const query = queryInput.value.trim(); clear.hidden = !query;
         if (!query) { status.textContent = ''; return; }
         const found = resultsFor(query, dateInput.value);
-        if (!found.length) { status.textContent = 'No encontré esa especialidad para la fecha seleccionada en la base estructurada vigente.'; return; }
+        if (!found.length) { status.textContent = 'No encontré esa especialidad para la fecha seleccionada en la base estructurada. Revisa el Documento global.'; return; }
         status.textContent = ''; found.forEach((item) => results.append(buildCard(item)));
       };
       queryInput.addEventListener('input', render);
@@ -431,7 +452,8 @@
   function mountStructuredLoading() {
     if (route() !== ROUTE) return;
     const panel = document.querySelector('#callsSearchPanel');
-    if (!panel || panel.querySelector('[data-calls-structured-search]') || panel.querySelector('[data-calls-structured-loading]')) return;
+    // Tampoco se tapa el buscador PDF ya montado como respaldo.
+    if (!panel || panel.querySelector('[data-call-live-search]') || panel.querySelector('[data-calls-structured-loading]')) return;
     const shell = document.createElement('section');
     shell.className = 'on-call-search on-call-live';
     shell.dataset.callsStructuredLoading = 'true';
@@ -473,7 +495,7 @@
     return resultsFor(query, today, rows);
   }
 
-  window.CRS_STRUCTURED_CALLS = Object.freeze({ parseMonthYear, extractAssignments, specialtiesForQuery, searchToday, loadRows, prepareRoute, version: 4 });
+  window.CRS_STRUCTURED_CALLS = Object.freeze({ parseMonthYear, extractAssignments, specialtiesForQuery, searchToday, loadRows, prepareRoute, version: 5 });
   window.addEventListener('hashchange', () => setTimeout(() => prepareRoute(), 80));
   window.addEventListener('crs:ui-section-ready', () => setTimeout(() => prepareRoute(), 120));
   window.addEventListener('crs:calls-structured-updated', () => { cachedRows = null; currentDoc = null; currentMeta = null; prepareRoute(true); });
