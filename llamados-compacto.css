@@ -92,6 +92,21 @@
   display: none;
 }
 
+#callsPage.calls-compact .calls-month-notice {
+  margin: 0;
+  padding: 12px 15px;
+  border: 1px solid #d9822b;
+  border-radius: 14px;
+  background: #fff4e5;
+  color: #7a3e00;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+#callsPage.calls-compact .calls-month-notice[hidden] {
+  display: none;
+}
+
 #callsPage.calls-compact [data-call-live-results] {
   display: grid;
   gap: 10px;

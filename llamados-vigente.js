@@ -222,8 +222,8 @@
     }));
   }
 
-  function blockForDay(page, day) {
-    return dayBlocks(page).find((block) => block.columns.has(day)) || null;
+  function blocksForDay(page, day) {
+    return dayBlocks(page).filter((block) => block.columns.has(day));
   }
 
   function rowsInBlock(page, block) {
@@ -314,19 +314,27 @@
     const day = Number(String(dateValue || "").split("-")[2]);
     if (!Number.isInteger(day) || day < 1 || day > 31) return [];
 
+    // La rotativa solo numera días: sin este control, otra fecha escrita a mano
+    // mostraría al médico del mismo día pero de otro mes.
+    const [askedYear, askedMonth] = String(dateValue).split("-").map(Number);
+    if (source?.meta && (askedYear !== source.meta.year || askedMonth !== source.meta.month)) return [];
+
     const selected = specialtiesForQuery(query);
     const results = [];
     const seen = new Set();
 
     for (const page of pages || []) {
-      const block = blockForDay(page, day);
-      if (!block) continue;
-      const blockRows = rowsInBlock(page, block);
+      const blocks = blocksForDay(page, day).map((block) => ({ block, blockRows: rowsInBlock(page, block) }));
 
       for (const catalogRow of selected) {
-        const row = findRowForCatalog(blockRows, catalogRow);
-        if (!row) continue;
-        const result = resultFor(catalogRow, row, block, dateValue);
+        let result = null;
+        for (const { block, blockRows } of blocks) {
+          const row = findRowForCatalog(blockRows, catalogRow);
+          if (!row) continue;
+          result = resultFor(catalogRow, row, block, dateValue);
+          break;
+        }
+        if (!result) continue;
         const key = `${clean(result.specialty)}|${clean(result.doctor)}|${result.date}`;
         if (seen.has(key)) continue;
         seen.add(key);
@@ -399,7 +407,8 @@
 
     const meta = source.meta;
     const now = new Date();
-    const defaultDate = meta && now.getFullYear() === meta.year && now.getMonth() + 1 === meta.month
+    const current = Boolean(meta) && now.getFullYear() === meta.year && now.getMonth() + 1 === meta.month;
+    const defaultDate = current
       ? localDateValue(now)
       : meta
         ? `${meta.year}-${String(meta.month).padStart(2, "0")}-01`
@@ -410,7 +419,8 @@
     panel.dataset.callsLiveSource = source.url;
     panel.innerHTML = `
       <section class="on-call-search on-call-live" data-call-live-search>
-        <div class="on-call-live-source" data-call-live-source><strong></strong><span>Rotativa vigente · Jefatura</span></div>
+        <div class="on-call-live-source" data-call-live-source><strong></strong><span>${meta && !current ? "Rotativa de otro mes" : "Rotativa vigente"} · Jefatura</span></div>
+        <p class="calls-month-notice" data-calls-month-notice role="alert" hidden></p>
         <div class="on-call-controls">
           <label class="on-call-field"><span>Fecha consultada</span><input type="date" data-call-live-date></label>
           <label class="on-call-field"><span>Buscar especialidad</span><input type="search" data-call-live-query placeholder="Ej: cardiología, infectología, uro..." autocomplete="off" inputmode="search"></label>
@@ -421,6 +431,11 @@
       </section>`;
 
     panel.querySelector("[data-call-live-source] strong").textContent = meta?.label || source.title || source.file_name || "Rotativa vigente";
+    if (meta && !current) {
+      const notice = panel.querySelector("[data-calls-month-notice]");
+      notice.textContent = `Hoy es ${formatDate(localDateValue(now))} y la rotativa publicada es de ${meta.label}. No la uses para el turno de hoy: confirma el especialista con Jefatura.`;
+      notice.hidden = false;
+    }
     const dateInput = panel.querySelector("[data-call-live-date]");
     const queryInput = panel.querySelector("[data-call-live-query]");
     const status = panel.querySelector("[data-call-live-status]");
@@ -449,7 +464,7 @@
       const found = resultsFor(query, dateInput.value);
       if (version !== renderVersion) return;
       if (!found.length) {
-        status.textContent = "No encontré esa especialidad para la fecha seleccionada en la rotativa vigente.";
+        status.textContent = "No encontré esa especialidad para la fecha seleccionada en la rotativa publicada. Revisa el Documento global.";
         return;
       }
 
@@ -520,6 +535,14 @@
       }
     }
     await boot();
+    // Otro aviso de ruta pudo volver a poner "Cargando…" mientras se leía el PDF.
+    if (currentRoute() === ROUTE && !document.querySelector("[data-call-live-search]")) {
+      if (source) {
+        mountSearch();
+        const status = document.querySelector("[data-call-live-status]");
+        if (!pages && status) status.textContent = "No pude leer el PDF automáticamente. Usa Documento global para verificar la rotativa vigente.";
+      } else loadingShell("No hay una rotativa vigente publicada por Jefatura.");
+    }
     return Boolean(document.querySelector("[data-call-live-search]"));
   }
 
@@ -535,8 +558,13 @@
   window.CRS_CALLS_SEARCH_SAFE = Object.freeze({
     specialtiesForQuery,
     dayBlocks,
-    version: 5
+    version: 6
   });
+
+  function sectionReady() {
+    // No borrar lo que el médico ya está escribiendo en un buscador montado.
+    if (!document.querySelector("[data-call-live-search]")) routeChanged();
+  }
 
   function routeChanged() {
     if (currentRoute() !== ROUTE) return;
@@ -545,7 +573,7 @@
   }
 
   window.addEventListener("hashchange", routeChanged);
-  window.addEventListener("crs:ui-section-ready", routeChanged);
+  window.addEventListener("crs:ui-section-ready", sectionReady);
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", routeChanged, { once: true });
   else routeChanged();
 })();
